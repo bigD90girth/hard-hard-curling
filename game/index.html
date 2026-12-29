@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HARD! HARD! — directional-sweeping curling</title>
+<meta name="description" content="Brush left of the running stone and it bends left. Brush right, it bends right. 8 ends, hammer, free guard zone, 6 rinks, an AI skip that simulates its shots.">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1728; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="HARD! HARD! curling. Aim with the mouse, hold space to throw, then hold the mouse beside the running stone to bend it with the brush."></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
