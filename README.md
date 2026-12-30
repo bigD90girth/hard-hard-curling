@@ -22,6 +22,15 @@ help and the last rock of the end runs naked.
 The ice changes under you, too. Fresh pebble grips and the stone runs
 fairly straight. Sixteen stones later the pebble is worn smooth and
 everything curls late and hard, exactly when the end is being decided.
+You can watch it happen: the lanes the stones actually run turn amber as
+they wear, and a stone in a worn lane curls harder than one out wide.
+
+Sweeping has a rhythm now. While the stone still has pace, hard brushing
+in that window stacks a combo — let go and it drains away. Release the
+throw in the white heart of the timing bar and it counts as perfect.
+And when a stone stops a hand's width from counting, the game tells you
+exactly how close it was, against the best stone already sitting there.
+No fake near-misses. The number is the number.
 
 8 ends · 8 stones a side · 5 shot calls · 6 rinks · 12 practice shots · 4 cameras
 
@@ -32,7 +41,7 @@ puts the broom where that shot wants to finish. Move the mouse to move the
 broom. Arrow keys set the weight, Q and E flip the turn so the stone curls
 up or down the sheet. Then hold space: a needle sweeps across a timing
 bar while your thrower slides out of the hack. Let go in the green and the
-release is clean. Early is light, late is heavy, and both wobble.
+release is clean; the white stripe in the middle is perfect. Early is light, late is heavy, and both wobble.
 
 Once the stone is away, the game is the brush. Hold the mouse beside the
 stone — above it to bend up, below it to bend down — and the farther from
@@ -66,8 +75,9 @@ better settled in person, and twelve called practice shots — come-arounds,
 hit-and-stays, a double, a freeze dead on the button — for the days you
 just want to throw one perfect stone.
 
-C cycles the cameras: overhead, broadcast, house close-up, and a chase cam
-that rides with the stone. P pauses, M mutes the granite and the crowd,
+The overhead camera pushes in on its own as your stone nears the house,
+so the bend happens big. C cycles the rest: broadcast, house close-up,
+and a chase cam that rides with the stone. P pauses, M mutes the granite and the crowd,
 H is help, R restarts.
 
 ## Running it

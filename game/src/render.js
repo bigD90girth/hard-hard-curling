@@ -206,17 +206,17 @@ function buildIce(rink) {
   // Centre-ice logo ring and frozen-in sponsor paint under the surface.
   g.strokeStyle = 'rgba(20,80,200,0.32)';
   g.lineWidth = 7;
-  g.beginPath(); g.ellipse(sx(17), sy(0), 150, 74, 0, 0, 6.29); g.stroke();
+  g.beginPath(); g.ellipse(sx(15), sy(0), 118, 62, 0, 0, 6.29); g.stroke();
   g.strokeStyle = 'rgba(216,35,42,0.16)';
   g.lineWidth = 4;
-  g.beginPath(); g.ellipse(sx(17), sy(0), 132, 63, 0, 0, 6.29); g.stroke();
+  g.beginPath(); g.ellipse(sx(15), sy(0), 104, 52, 0, 0, 6.29); g.stroke();
   g.fillStyle = 'rgba(20,80,200,0.34)';
   g.font = '900 46px "Arial Black", Arial, sans-serif';
   g.textAlign = 'center';
-  g.fillText('HARD! HARD!', sx(17), sy(0) + 6);
+  g.fillText('HARD! HARD!', sx(15), sy(0) + 4);
   g.fillStyle = 'rgba(200,30,40,0.28)';
   g.font = '900 24px "Arial Black", Arial, sans-serif';
-  g.fillText(rink.name.toUpperCase(), sx(17), sy(0) + 40);
+  g.fillText(rink.name.toUpperCase(), sx(15), sy(0) + 36);
 
   // Pebble: thousands of frozen droplets catching the light.
   for (let i = 0; i < 15000; i++) {
@@ -255,7 +255,7 @@ function buildIce(rink) {
   const ring = (r, color) => {
     g.fillStyle = color;
     g.beginPath();
-    g.ellipse(hx, hy, r * SCALE_X, r * SCALE_Y * 0.9, 0, 0, Math.PI * 2);
+    g.ellipse(hx, hy, r * SCALE_Y * 0.98, r * SCALE_Y * 0.98, 0, 0, Math.PI * 2);
     g.fill();
   };
   ring(1.83, '#1450c8');
@@ -264,7 +264,7 @@ function buildIce(rink) {
   ring(0.20, '#f7fbff');
   // Ring shading + speckle so the paint reads as frozen, not flat vector.
   g.save();
-  g.beginPath(); g.ellipse(hx, hy, 1.83 * SCALE_X, 1.83 * SCALE_Y, 0, 0, Math.PI * 2); g.clip();
+  g.beginPath(); g.ellipse(hx, hy, 1.83 * SCALE_Y * 0.98, 1.83 * SCALE_Y * 0.98, 0, 0, Math.PI * 2); g.clip();
   const shade = g.createLinearGradient(hx - 50, hy - 70, hx + 50, hy + 70);
   shade.addColorStop(0, 'rgba(255,255,255,0.28)');
   shade.addColorStop(0.55, 'rgba(255,255,255,0)');
@@ -389,7 +389,7 @@ function stoneSprite(team) {
   return c;
 }
 
-const STONE_PX = 15;
+const STONE_PX = 21;
 
 function drawStone(g, s, highlight) {
   const px = sx(s.x), py = sy(s.y);
@@ -483,7 +483,10 @@ function drawBroom(g, handX, handY, brushX, brushY, team, wobble) {
 }
 
 // ---------------------------------------------------------------- cameras
-function cameraTransform(state) {
+// Director overhead: full sheet to aim, then a spring push-in as the stone
+// approaches the house so the bend, the sweepers and the house fill the
+// frame at the moment that decides the end. One visual anchor, no collage.
+function cameraTarget(state) {
   const run = state.stones.find((s) => s.id === state.runningId && !s.dead);
   switch (state.camera) {
     case 'broadcast': {
@@ -491,14 +494,72 @@ function cameraTransform(state) {
       return { z: 1.5, fx, fy: 262 };
     }
     case 'house':
-      return { z: 2.25, fx: sx(SHEET.teeX) - 30, fy: 258 };
+      return { z: 1.85, fx: sx(SHEET.teeX) - 80, fy: 258 };
     case 'chase': {
       const fx = run ? sx(run.x) : sx(SHEET.teeX) - 120;
       const fy = run ? sy(run.y) : 258;
       return { z: 2.0, fx, fy };
     }
-    default:
+    default: {
+      if ((state.phase === 'running' || state.staged) && run) {
+        const t = Math.max(0, Math.min(1, (run.x - 22) / 13));
+        const ease = t * t * (3 - 2 * t);
+        return {
+          z: 1 + ease * 0.40,
+          fx: W / 2 + ease * (sx(SHEET.teeX) - 295 - W / 2),
+          fy: 252 + ease * 6,
+        };
+      }
+      if (state.phase === 'settle' || state.phase === 'over') {
+        return { z: 1.32, fx: sx(SHEET.teeX) - 270, fy: 258 };
+      }
       return { z: 1, fx: W / 2, fy: 252 };
+    }
+  }
+}
+
+function cameraTransform(state) {
+  const target = cameraTarget(state);
+  if (!state._cam || state.staged) { state._cam = { ...target }; return state._cam; }
+  // Spring toward the target: fast enough to follow, soft enough to read.
+  const k = 0.085;
+  state._cam.z += (target.z - state._cam.z) * k;
+  state._cam.fx += (target.fx - state._cam.fx) * k;
+  state._cam.fy += (target.fy - state._cam.fy) * k;
+  return state._cam;
+}
+
+// Ice-wear heatmap: the lanes stones actually run wear from fresh blue to
+// amber, and worn ice curls the stone more. The surface itself changes.
+function drawWearHeatmap(g, st) {
+  const wear = st.wear || 0;
+  if (wear < 0.04) return;
+  g.save();
+  g.beginPath();
+  g.rect(sx(SHEET.hogX - 7), sy(-SHEET.halfWidth), sx(38.6) - sx(SHEET.hogX - 7), SHEET.halfWidth * 2 * SCALE_Y);
+  g.clip();
+  for (let lane = -3; lane <= 3; lane++) {
+    const y = lane * 0.52;
+    const laneAmt = Math.exp(-(y * y) / 1.1);
+    const a = wear * laneAmt * 0.34;
+    if (a < 0.02) continue;
+    const grad = g.createLinearGradient(sx(24), 0, sx(41), 0);
+    grad.addColorStop(0, `rgba(242,160,7,0)`);
+    grad.addColorStop(0.55, `rgba(242,140,20,${a * 0.75})`);
+    grad.addColorStop(1, `rgba(216,90,20,${a})`);
+    g.fillStyle = grad;
+    g.beginPath();
+    g.ellipse(sx(34.5), sy(y), 215, 17 + laneAmt * 13, 0, 0, 6.29);
+    g.fill();
+  }
+  g.restore();
+  if (wear > 0.3) {
+    const label = `PEBBLE WORN ${Math.round(wear * 100)}% — CURLS MORE`;
+    g.font = '900 12px Arial, sans-serif';
+    const w = g.measureText(label).width + 20;
+    rr(g, sx(26.4), sy(-2.02), w, 22, 6);
+    g.fillStyle = 'rgba(146,80,0,0.92)'; g.fill();
+    text(g, label, sx(26.4) + w / 2, sy(-2.02) + 12, '900 12px Arial, sans-serif', '#ffffff', 'center');
   }
 }
 
@@ -563,7 +624,10 @@ function drawScorebug(g, st) {
     text(g, st.names[team].toUpperCase(), x + 40, 19, FONT_BLACK(14), '#ffffff');
     text(g, team === 0 ? (st.twoPlayer ? 'PLAYER 1' : 'YOU') : (st.twoPlayer ? 'PLAYER 2' : st.rink.skip.toUpperCase()),
       x + 40, 37, FONT_BOLD(10), '#9fc6e8');
-    text(g, String(st.scores[team]), x + 196, 26, FONT_BLACK(28), '#ffffff', 'center');
+    st._disp = st._disp || [st.scores[0], st.scores[1]];
+    st._disp[team] += (st.scores[team] - st._disp[team]) * 0.18;
+    if (Math.abs(st.scores[team] - st._disp[team]) < 0.02) st._disp[team] = st.scores[team];
+    text(g, String(Math.round(st._disp[team])), x + 196, 26, FONT_BLACK(28), '#ffffff', 'center');
     if (st.hammer === team) {
       hammerIcon(g, x + 228, 24, 1.05);
       text(g, 'HAMMER', x + 228, 42, FONT_BOLD(8.5), '#ffd23f', 'center');
@@ -669,6 +733,15 @@ function drawBottomBar(g, st) {
     : `pebble wear ${Math.round(st.wear * 100)}% — late stones curl more`,
   1006, y + 50, FONT_BOLD(10.5), st.sweeping ? '#ffd23f' : '#9fc6e8');
 
+  if (st.soClose && st.mode !== 'menu') {
+    const sc = st.soClose;
+    const label = sc.gap !== null && sc.gap > 0
+      ? `SO CLOSE ${sc.dist.toFixed(2)}m · best ${sc.best.toFixed(2)}m`
+      : `${sc.dist.toFixed(2)}m FROM THE BUTTON`;
+    rr(g, 620, y + 52, 300, 20, 6);
+    g.fillStyle = '#7a2d00'; g.fill();
+    text(g, label, 770, y + 63, FONT_BLACK(11.5), '#ffd9a8', 'center');
+  }
   // Message line.
   if (st.message) {
     text(g, st.message, 14, y + 68, FONT_BOLD(13.5), '#ffffff');
@@ -788,6 +861,7 @@ export function draw(g, st) {
   g.translate(-cam.fx, -cam.fy);
 
   g.drawImage(iceCanvas, 0, 0);
+  drawWearHeatmap(g, st);
 
   // Brush trail: glossy streaks where the brooms have been, fading out.
   for (const t of st.trail) {
@@ -796,15 +870,15 @@ export function draw(g, st) {
     const a = Math.max(0, t.life);
     g.fillStyle = `rgba(30,130,220,${a * 0.42})`;
     g.beginPath();
-    g.ellipse(sx(t.x), sy(t.y), 21, 8.5, t.ang, 0, 6.29);
+    g.ellipse(sx(t.x), sy(t.y), 30, 13, t.ang, 0, 6.29);
     g.fill();
     g.fillStyle = `rgba(140,220,255,${a * 0.65})`;
     g.beginPath();
-    g.ellipse(sx(t.x), sy(t.y), 15, 5, t.ang, 0, 6.29);
+    g.ellipse(sx(t.x), sy(t.y), 22, 8, t.ang, 0, 6.29);
     g.fill();
     g.fillStyle = `rgba(255,255,255,${a * 0.85})`;
     g.beginPath();
-    g.ellipse(sx(t.x), sy(t.y), 9, 2.6, t.ang, 0, 6.29);
+    g.ellipse(sx(t.x), sy(t.y), 13, 4, t.ang, 0, 6.29);
     g.fill();
   }
 
@@ -887,7 +961,7 @@ export function draw(g, st) {
 
   // Spare stones racked along the near side, the way a real sheet keeps them.
   for (let i = 0; i < 8; i++) {
-    drawStone(g, { team: i % 2, x: 4.2 + i * 1.05, y: 2.02, angle: i * 0.8 }, false);
+    drawStone(g, { team: i % 2, x: 7.5 + i * 1.05, y: 2.02, angle: i * 0.8 }, false);
   }
 
   // Stones in play, counting stones ringed.
@@ -907,7 +981,7 @@ export function draw(g, st) {
       const lat = side * (0.72 + i * 0.16);
       const px = sx(run.x - ux * back - uy * lat * 0.4);
       const py = sy(run.y - uy * back + lat) + 15;
-      const person = drawPerson(g, px, py, 1.18, run.team, 'sweep', st.time + i * 0.7);
+      const person = drawPerson(g, px, py, 1.45, run.team, 'sweep', st.time + i * 0.7);
       const wobble = Math.sin(st.time * 17 + i * 2.1) * 0.5;
       const brushX = sx(run.x + ux * 0.42) + wobble * 7;
       const brushY = sy(run.y + side * 0.34) + 9;
@@ -923,34 +997,60 @@ export function draw(g, st) {
         }
       }
     }
-    // Bend direction arrow over the stone: the mechanic, readable at a glance.
+    // Bend ribbon: a thick glowing Bezier from the stone bending toward
+    // the button. The signature mechanic fills the frame, no text needed.
     if (st.sweeping || st.staged) {
-      // Curved bend arrow ahead of the stone, with a labelled chip.
-      const ax = sx(run.x) + 26, ay = sy(run.y);
-      g.strokeStyle = '#f2a007';
-      g.lineWidth = 7;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(ax, ay);
-      g.quadraticCurveTo(ax + 34, ay + side * 6, ax + 52, ay + side * 34);
-      g.stroke();
-      g.strokeStyle = '#10233b';
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.moveTo(ax, ay);
-      g.quadraticCurveTo(ax + 34, ay + side * 6, ax + 52, ay + side * 34);
-      g.stroke();
-      g.fillStyle = '#f2a007';
-      g.beginPath();
-      g.moveTo(ax + 52, ay + side * 48);
-      g.lineTo(ax + 38, ay + side * 30);
-      g.lineTo(ax + 64, ay + side * 28);
-      g.closePath(); g.fill();
-      g.strokeStyle = '#10233b'; g.lineWidth = 1.6; g.stroke();
+      const x0 = sx(run.x) + 18, y0 = sy(run.y);
+      const x2 = sx(SHEET.teeX), y2 = sy(0.12 * side);
+      const cx = x0 + (x2 - x0) * 0.55, cy = y0 + side * 46;
+      const ribbon = (width, style) => {
+        g.strokeStyle = style; g.lineWidth = width; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(x0, y0);
+        g.quadraticCurveTo(cx, cy, x2, y2); g.stroke();
+      };
+      ribbon(26, 'rgba(242,160,7,0.30)');
+      ribbon(15, 'rgba(242,160,7,0.92)');
+      ribbon(6, 'rgba(255,240,190,0.95)');
+      // Chevrons riding the ribbon show the direction of travel.
+      g.fillStyle = '#10233b';
+      for (const t of [0.32, 0.55, 0.78]) {
+        const qx = (1-t)*(1-t)*x0 + 2*(1-t)*t*cx + t*t*x2;
+        const qy = (1-t)*(1-t)*y0 + 2*(1-t)*t*cy + t*t*y2;
+        const dx = 2*(1-t)*(cx-x0) + 2*t*(x2-cx);
+        const dy = 2*(1-t)*(cy-y0) + 2*t*(y2-cy);
+        const a = Math.atan2(dy, dx);
+        g.save(); g.translate(qx, qy); g.rotate(a);
+        g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -7); g.lineTo(-6, 7);
+        g.closePath(); g.fill(); g.restore();
+      }
       const label = side < 0 ? 'BEND UP' : 'BEND DOWN';
-      rr(g, ax + 66, ay + side * 34 - 13, 104, 26, 6);
+      const chipX = Math.min(x0 + 58, sx(SHEET.teeX) - 150);
+      const chipY = Math.max(sy(-1.95), Math.min(sy(1.95), y0 + side * 58));
+      rr(g, chipX, chipY - 17, 138, 34, 8);
       g.fillStyle = '#10233b'; g.fill();
-      text(g, label, ax + 118, ay + side * 34 + 1, FONT_BLACK(13), '#ffd23f', 'center');
+      g.strokeStyle = '#ffd23f'; g.lineWidth = 2.5;
+      rr(g, chipX, chipY - 17, 138, 34, 8); g.stroke();
+      text(g, label, chipX + 69, chipY + 1, FONT_BLACK(17), '#ffd23f', 'center');
+      // Perfect Timing cue + Combo, on the ice beside the stone.
+      if (st.perfectWindow || st.staged) {
+        g.strokeStyle = 'rgba(55,214,122,0.95)'; g.lineWidth = 4;
+        g.setLineDash([10, 7]);
+        g.beginPath(); g.arc(sx(run.x), sy(run.y), STONE_PX + 13, 0, 6.29); g.stroke();
+        g.setLineDash([]);
+        rr(g, sx(run.x) - 74, sy(run.y) - 62, 148, 26, 7);
+        g.fillStyle = '#0d5c2e'; g.fill();
+        text(g, 'PERFECT SWEEP!', sx(run.x), sy(run.y) - 48, FONT_BLACK(13.5), '#ffffff', 'center');
+      }
+      const combo = Math.floor(st.combo || 0);
+      if (combo >= 1 || st.staged) {
+        const shown = Math.max(combo, st.staged ? 4 : 0);
+        for (let i = 0; i < 8; i++) {
+          g.fillStyle = i < shown ? '#f2a007' : 'rgba(16,35,59,0.35)';
+          g.beginPath(); g.arc(sx(run.x) - 118 + i * 15, sy(run.y) - 38, 6, 0, 6.29); g.fill();
+        }
+        text(g, `COMBO x${(1 + shown * 0.25).toFixed(2).replace(/0$/, '')}`,
+          sx(run.x) - 196, sy(run.y) - 40, FONT_BLACK(14), '#10233b', 'left');
+      }
     }
   }
 
@@ -966,10 +1066,11 @@ export function draw(g, st) {
   if (st.phase === 'charge') {
     const bx = 440, bw = 400, by = 356;
     panel(g, bx - 16, by - 34, bw + 32, 62);
-    text(g, 'RELEASE IN THE GREEN', 640, by - 16, FONT_BLACK(14), '#ffffff', 'center');
+    text(g, 'RELEASE IN THE WHITE — PERFECT TIMING', 640, by - 16, FONT_BLACK(14), '#ffffff', 'center');
     g.fillStyle = '#d8232a'; g.fillRect(bx, by, bw, 16);
     g.fillStyle = '#f2a007'; g.fillRect(bx + bw * 0.34, by, bw * 0.32, 16);
     g.fillStyle = '#37d67a'; g.fillRect(bx + bw * 0.44, by, bw * 0.12, 16);
+    g.fillStyle = '#ffffff'; g.fillRect(bx + bw * 0.475, by, bw * 0.05, 16);
     const nx = bx + Math.min(1, st.charge.t) * bw;
     g.fillStyle = '#ffffff';
     g.fillRect(nx - 2.5, by - 6, 5, 28);

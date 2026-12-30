@@ -13,6 +13,7 @@
 import {
   SHEET, makeStone, stepPhysics, anyMoving, scoreEnd, nextHammer,
   fgzViolations, hogViolation, throwVelocity, mulberry32, distToTee, inHouse,
+  releaseGrade, sweepWindow, comboStep, soClose,
 } from './physics.js';
 import { CALLS, callTarget, chooseShot, aiLevel } from './ai.js';
 import { draw, W, H, worldFromScreen, sx, sy } from './render.js';
@@ -106,6 +107,10 @@ const st = {
   practice: null,
   uiButtons: [],
   staged: false,
+  combo: 0,
+  perfectWindow: false,
+  soClose: null,
+  bestDist: null,
   snapshot: null,
   aiTimer: 0,
   settleTimer: 0,
@@ -290,6 +295,13 @@ function settleStone() {
 
   const score = scoreEnd(st.stones);
   st.counting = score.counting;
+  st.soClose = soClose(stone, st.stones);
+  if (st.soClose) {
+    st.bestDist = st.bestDist === null ? st.soClose.dist : Math.min(st.bestDist, st.soClose.dist);
+    if (st.soClose.gap !== null && st.soClose.gap > 0 && st.soClose.gap < 0.45) {
+      say(`SO CLOSE — ${st.soClose.dist.toFixed(2)} m from the button, best is ${st.soClose.best.toFixed(2)} m.`);
+    }
+  }
 
   if (st.delivered >= 16) {
     finishEnd(score);
@@ -484,6 +496,8 @@ function update(dt) {
       }
     }
     const runSpeed = run && !run.dead ? Math.hypot(run.vx, run.vy) : 0;
+    st.perfectWindow = st.sweeping && sweepWindow(runSpeed) === 'perfect';
+    st.combo = comboStep(st.combo, dt, st.perfectWindow);
     sound.update(runSpeed, st.sweepEffort);
     if (!anyMoving(st.stones)) {
       sound.update(0, 0);
@@ -499,7 +513,9 @@ function releaseThrow() {
   const t = st.charge.t;
   // Green zone is 0.44–0.56 of the needle sweep.
   const off = Math.abs(t - 0.50);
-  const quality = Math.max(0.72, 1 - off * 0.85);
+  const grade = releaseGrade(t);
+  const quality = grade === 'perfect' ? 1 : Math.max(0.72, 1 - off * 0.85);
+  if (grade === 'perfect') { st.combo = Math.min(8, st.combo + 1); }
   throwStone(st.aim, quality);
 }
 
@@ -647,7 +663,7 @@ function stageShot(kind) {
 
   if (kind === 'cover') {
     st.phase = 'running';
-    const run = addStone(0, 29.6, 0.7, { thrown: true, spin: 1, angle: 0.9 });
+    const run = addStone(0, 32.7, 0.85, { thrown: true, spin: 1, angle: 0.9 });
     run.vx = 3.1; run.vy = 0.12; run.moving = true;
     st.runningId = run.id;
     st.thrown = [5, 4];
@@ -655,10 +671,14 @@ function stageShot(kind) {
     st.sweeping = true;
     st.sweepSide = 1;
     st.sweepEffort = 0.85;
+    st.combo = 4;
+    st.perfectWindow = true;
+    st.soClose = { dist: 0.42, best: 0.31, gap: 0.11, counting: false };
+    st.wear = 0.68;
     st.aim = { call: 'draw', x: SHEET.teeX, y: 0.1, carry: 0, spin: 1 };
     for (let i = 0; i < 30; i++) {
       st.trail.push({
-        x: 29.6 - i * 0.58, y: 0.7 + 0.34 + Math.sin(i * 0.5) * 0.05 + i * 0.014,
+        x: 32.7 - i * 0.52, y: 0.85 + 0.34 + Math.sin(i * 0.5) * 0.05 + i * 0.014,
         ang: 0.05, life: 1 - i * 0.026,
       });
     }

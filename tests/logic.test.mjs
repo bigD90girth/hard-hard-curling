@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   SHEET, makeStone, simulate, throwVelocity, scoreEnd, nextHammer,
   fgzViolations, hogViolation, inHouse, mulberry32, cloneStones,
+  releaseGrade, sweepWindow, comboStep, comboMultiplier, soClose, laneWear,
 } from '../game/src/physics.js';
 import { chooseShot, callTarget } from '../game/src/ai.js';
 
@@ -138,6 +139,41 @@ check('call targets point at sensible places', () => {
   assert.ok(takeout.carry > 4, 'takeout needs hitting weight');
   const guard = callTarget('guard', [], 0);
   assert.ok(guard.x > SHEET.hogX && guard.x < SHEET.teeX - 1.83);
+});
+
+check('perfect timing: release grades and sweep window', () => {
+  assert.equal(releaseGrade(0.50), 'perfect');
+  assert.equal(releaseGrade(0.55), 'clean');
+  assert.equal(releaseGrade(0.75), 'heavy');
+  assert.equal(sweepWindow(2.0), 'perfect');
+  assert.equal(sweepWindow(4.5), 'early');
+  assert.equal(sweepWindow(0.1), 'dead');
+});
+
+check('combo stacks on effective sweeping and decays when released', () => {
+  let c = 0;
+  for (let i = 0; i < 60; i++) c = comboStep(c, 1 / 60, true);
+  assert.ok(c > 2, `combo after 1s effective: ${c}`);
+  assert.ok(comboMultiplier(c) > 1.4);
+  for (let i = 0; i < 120; i++) c = comboStep(c, 1 / 60, false);
+  assert.equal(c, 0);
+  assert.ok(comboStep(7.9, 1, true) <= 8, 'combo caps at 8');
+});
+
+check('so close reports the real gap to the best stone', () => {
+  const best = makeStone(1, SHEET.teeX + 0.31, 0); best.id = 1;
+  const mine = makeStone(0, SHEET.teeX + 0.42, 0); mine.id = 2;
+  const sc = soClose(mine, [best, mine]);
+  assert.ok(Math.abs(sc.dist - 0.42) < 0.001);
+  assert.ok(Math.abs(sc.gap - 0.11) < 0.001);
+  assert.equal(sc.counting, false);
+  const winner = makeStone(0, SHEET.teeX + 0.1, 0); winner.id = 3;
+  assert.equal(soClose(winner, [best, winner]).counting, true);
+});
+
+check('worn centre lane curls more than a wide lane', () => {
+  assert.ok(laneWear(0.8, 0) > laneWear(0.8, 1.8) + 0.3);
+  assert.equal(laneWear(0, 0), 0);
 });
 
 console.log(`\n${passed} tests passed`);

@@ -77,7 +77,7 @@ export function stepPhysics(stones, dt, opts = {}) {
 
     // Curl: rotation drags the stone sideways, and it bites harder as the
     // stone slows. Worn pebble late in an end lets it curl more still.
-    const curlA = (0.105 * s.spin * (0.78 + 0.55 * wear)) / (sp + 0.55);
+    const curlA = (0.105 * s.spin * (0.78 + 0.55 * laneWear(wear, s.y))) / (sp + 0.55);
     latX += -uy * curlA;
     latY += ux * curlA;
 
@@ -207,6 +207,49 @@ export function fgzViolations(before, after, throwerTeam, stonesDeliveredBefore)
 export function hogViolation(stone) {
   return !stone.dead && stone.thrown && !stone.touched
     && stone.x + SHEET.stoneR < SHEET.hogX;
+}
+
+// --- R2 amplifiers: Perfect Timing, Combo, So Close (pure, tested) ---
+// Release needle: green is 0.44-0.56, perfect is the 80-120ms heart of it.
+export function releaseGrade(t) {
+  const off = Math.abs(t - 0.50);
+  if (off <= 0.025) return 'perfect';
+  if (off <= 0.06) return 'clean';
+  if (off <= 0.16) return 'loose';
+  return 'heavy';
+}
+// Sweeping only bends hard while the stone still has pace; that window is
+// the Perfect Timing cue the player chases with the brush.
+export function sweepWindow(speed) {
+  if (speed > 3.6) return 'early';
+  if (speed >= 1.1) return 'perfect';
+  if (speed > 0.25) return 'late';
+  return 'dead';
+}
+// Combo: consecutive effective sweeping in the perfect window stacks a
+// multiplier; letting go decays it. One repeated move cannot hold it
+// forever because stamina drains while it climbs.
+export function comboStep(combo, dt, effective) {
+  if (effective) return Math.min(8, combo + dt * 2.4);
+  return Math.max(0, combo - dt * 3.2);
+}
+export function comboMultiplier(combo) {
+  return 1 + Math.floor(combo) * 0.25;
+}
+// So Close: how near the button, against the best stone already there.
+// Never faked: both numbers come straight from distToTee.
+export function soClose(stone, stones) {
+  if (!stone || stone.dead) return null;
+  const d = distToTee(stone);
+  const others = stones.filter((s) => s !== stone && !s.dead && inHouse(s));
+  const best = others.length ? Math.min(...others.map(distToTee)) : null;
+  return { dist: d, best, gap: best === null ? null : d - best, counting: best === null || d < best };
+}
+// Worn-lane curl: pebble wear is not uniform, the centre lane the stones
+// actually run wears first, so a stone there curls more than one wide.
+export function laneWear(wear, y) {
+  const lane = Math.exp(-(y * y) / 1.1);
+  return Math.max(0, Math.min(1, wear * (0.35 + 0.85 * lane)));
 }
 
 // Deterministic RNG so ?seed= and screenshot staging are reproducible.
